@@ -1,0 +1,56 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Distribution / packaging
+.Python
+build/
+dist/
+*.egg-info/
+*.egg
+.eggs/
+pip-wheel-metadata/
+
+# Virtual environments
+venv/
+env/
+ENV/
+.venv/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.cache
+coverage.xml
+
+# Project data
+data/
+*.db
+*.db-shm
+*.db-wal
+*.faiss
+*.pkl
+logs/
+*.log
+.env
+
+# Local user data
+user_data/
+checkpoints/
+
+# local demo data dirs created by `python demo.py`
+chronomemory_data/
+demo_*.log
+demo_*.err
+mem_test/

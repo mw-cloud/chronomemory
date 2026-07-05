@@ -1,0 +1,56 @@
+"""Core package: configuration, data models, and shared helpers."""
+from chronomemory.core.config import (
+    ChronoMemoryConfig,
+    get_global_config,
+    set_global_config,
+)
+from chronomemory.core.models import (
+    AffectiveState,
+    ConflictRecord,
+    ConflictStatus,
+    EpisodicMemory,
+    EmotionTag,
+    LifetimeSnapshot,
+    MemoryLayer,
+    MemoryStatus,
+    RetrievalHit,
+    SearchResult,
+    SemanticMemory,
+    SymbolicRule,
+    WorkingMemoryItem,
+)
+from chronomemory.core.types import (
+    batched,
+    chunk_text,
+    days_between,
+    estimate_tokens,
+    is_cjk_char,
+    now,
+    rrf_score,
+)
+
+__all__ = [
+    "ChronoMemoryConfig",
+    "get_global_config",
+    "set_global_config",
+    "AffectiveState",
+    "ConflictRecord",
+    "ConflictStatus",
+    "EpisodicMemory",
+    "EmotionTag",
+    "LifetimeSnapshot",
+    "MemoryLayer",
+    "MemoryStatus",
+    "RetrievalHit",
+    "SearchResult",
+    "SemanticMemory",
+    "SymbolicRule",
+    "WorkingMemoryItem",
+    "batched",
+    "chunk_text",
+    "days_between",
+    "estimate_tokens",
+    "is_cjk_char",
+    "now",
+    "rrf_score",
+]

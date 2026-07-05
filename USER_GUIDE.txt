@@ -1,0 +1,540 @@
+================================================================================
+ChronoMemory — 使用指南 (USER GUIDE)
+================================================================================
+  版本  : 1.0.0
+  作者  : ChronoMemory Team
+  协议  : MIT
+  语言  : 中文
+  目的  : 30 秒内跑起来,30 分钟内掌握全部功能
+
+--------------------------------------------------------------------------------
+目录
+--------------------------------------------------------------------------------
+  0. 三种"使用"姿势速览
+  1. 安装
+  2. 5 行代码最小示例
+  3. 看到效果 — 跑 demo 与 examples
+  4. 跑测试 (验证功能)
+  5. Python API 完整参考
+  6. HTTP API (FastAPI)
+  7. MCP 集成 (Claude Code / Cursor)
+  8. CLI 速查
+  9. 配置文件 & 环境变量
+  10. 常见问题 (FAQ)
+  11. 生产部署注意事项
+
+================================================================================
+0. 三种"使用"姿势速览
+================================================================================
+
+  姿势 A — 跑交互式演示看效果 (30 秒,推荐新手)
+      python demo.py
+      # 10 个步骤,每步有清晰打印输出,无需任何配置
+
+  姿势 B — 当 Python 库用 (1 分钟)
+      from chronomemory import ChronoMemoryEngine, ChronoMemoryConfig
+      engine = ChronoMemoryEngine(ChronoMemoryConfig(data_dir="./mem"))
+      engine.remember("Hello world", session_id="u1")
+      print(engine.recall("hello", k=3))
+
+  姿势 C — 当 HTTP 服务用 (10 秒)
+      uvicorn chronomemory.api.fastapi_app:app --reload
+      # 然后 POST /remember /recall /... 详见第 6 节
+
+  姿势 D — 给 Claude Code / Cursor 当 MCP 用 (1 分钟)
+      pip install "chronomemory[mcp]"
+      python -m chronomemory.api.mcp_server
+      # 然后在 MCP 配置里加上 chronomemory 即可
+
+================================================================================
+1. 安装
+================================================================================
+
+  1.1  系统要求
+      • 操作系统 : Windows 10+ / macOS 12+ / Linux (主流发行版)
+      • Python   : 3.10+ (3.12 推荐,3.10 验证过)
+      • 内存     : 最小 256 MB,推荐 512 MB+
+      • 磁盘     : 最小 100 MB (不含模型)
+      • 网络     : 不需要 (除非启用真实 LLM / sentence-transformers)
+
+  1.2  从 Git 克隆 (开发模式,推荐)
+      git clone https://github.com/chronomemory/chronomemory.git
+      cd chronomemory
+      pip install -e .                    # 最小安装
+      # 或
+      pip install -e ".[dev]"             # 含 pytest 等开发工具
+
+  1.3  从 PyPI 安装 (用户模式)
+      pip install chronomemory            # 零依赖核心
+      pip install "chronomemory[embeddings]"   # 含 sentence-transformers
+      pip install "chronomemory[ner]"          # 含 spaCy NER
+      pip install "chronomemory[mcp]"          # 含 MCP server
+      pip install "chronomemory[all]"          # 全部功能
+
+  1.4  下载预编译嵌入模型 (可选,仅 embeddings 用户需要)
+      # 不需要手动做 — sentence-transformers 第一次用时会自动下载
+      # 想手动预热:  python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')"
+
+  1.5  验证安装
+      python -c "from chronomemory import ChronoMemoryEngine; print('OK')"
+
+  1.6  卸载
+      pip uninstall chronomemory
+      rm -rf ~/.chronomemory_data          # 删除数据(若有)
+
+================================================================================
+2. 5 行代码最小示例
+================================================================================
+
+  这个例子把一切浓缩到 5 行:写一个记忆,再读出来。
+
+    from chronomemory import ChronoMemoryEngine, ChronoMemoryConfig
+
+    engine = ChronoMemoryEngine(ChronoMemoryConfig(data_dir="./demo_mem", embedding_dim=128))
+    m = engine.remember("FAISS 是 Meta 的近似最近邻搜索库。", session_id="u1", importance=0.9)
+    res = engine.recall("推荐一些向量检索库", k=3)
+    for h in res.hits:
+        print(f"[{h.layer}] {h.content}")
+
+  预期输出 (哈希/ID 会变):
+    [L1] FAISS 是 Meta 的近似最近邻搜索库。
+    [L2] ...  (如已自动巩固出 L2 概念)
+
+  关闭:
+    engine.close()
+
+  -------
+
+  同样的 5 行能做什么:
+    • remember  : 把一句话写进 L1 情景层(自动同步到 L0)
+    • recall    : 4 路并行检索 (FAISS + BM25 + 实体 + 图),RRF 融合
+    • run_decay : 跑一次艾宾浩斯衰减,清除 R(t) < 阈值 的记忆
+    • run_replay: 把 L1 聚类后巩固成 L2 语义概念
+    • monthly_snapshot: 把 L2 压成 L3 终身快照
+
+================================================================================
+3. 看到效果 — 跑 demo 与 examples
+================================================================================
+
+  3.1  跑交互式 demo (10 步可视化演示) ⭐ 推荐
+      python demo.py
+      # 10 步:
+      #  [1] 基本记忆写入/检索
+      #  [2] 艾宾浩斯衰减可视化
+      #  [3] 情感感知检索 (6 维 affective state)
+      #  [4] 对抗性记忆验证
+      #  [5] 记忆巩固 (L1 -> L2)
+      #  [6] 预测性预加载
+      #  [7] 概念版本演化
+      #  [8] 记忆包共享 (.memorypack)
+      #  [9] 多模态 (代码 / 图片)
+      #  [10] 神经符号 (IF-THEN 规则)
+
+      # 跳过所有 pause() 提示 (自动化场景):
+      DEMO_AUTO=1 python demo.py
+      # 或 Windows PowerShell:
+      $env:DEMO_AUTO=1; python demo.py
+
+  3.2  跑两个 examples
+      python examples/basic_usage.py      # 基础 6 步
+      python examples/advanced_usage.py   # 高级 6 大能力
+
+  3.3  跑可视化散点 (可选)
+      # demo.py 自身就把所有结果打印到屏幕 — 已经是"看到效果"了。
+      # 想看更花哨的图: 自行 matplotlib 散点 / NetworkX draw_graph
+
+================================================================================
+4. 跑测试 (验证功能)
+================================================================================
+
+  4.1  跑全部测试
+      pytest -v
+      # 预期: 106 passed (89 functional + 17 metrics)
+
+  4.2  跑量化指标 (17 个)
+      pytest tests/test_metrics.py -v
+      # 17 项: 单次延迟 / 1万库 P99 / Recall@10 / ... 全在表里
+
+  4.3  跑暴力测试 (16 类极端场景)
+      python tests/stress_brutal.py
+      # exit code 0 = 全部通过
+
+  4.4  跑各模块
+      pytest tests/test_storage.py -v
+      pytest tests/test_retrieval.py -v
+      pytest tests/test_decay.py -v
+      pytest tests/test_advanced.py -v
+      pytest tests/test_api.py -v
+      pytest tests/test_acceptance.py -v
+
+  4.5  跑基准性能
+      pytest tests/test_benchmark.py -s
+      # -s 是为了让 print 立刻输出,看到 ms 数
+
+  4.6  测试数据
+      • 测试默认用 临时目录,跑完自动清理
+      • 不污染你的 ./data_dir
+
+================================================================================
+5. Python API 完整参考
+================================================================================
+
+  5.1  入口
+      from chronomemory import ChronoMemoryEngine, ChronoMemoryConfig
+
+  5.2  配置
+      cfg = ChronoMemoryConfig(
+          data_dir="./mem",                          # 数据目录 (默认 ~/.chronomemory_data)
+          embedding_dim=384,                         # 向量维度 (128/256/384/768)
+          embedding_model="paraphrase-multilingual-MiniLM-L12-v2",  # HF 模型名
+          embedding_device="cpu",                    # "cpu" / "cuda"
+          replay_min_episodes=10,                    # 触发 L1->L2 巩固的最小条数
+          l2_min_cluster_size=3,                     # 聚类最小簇大小
+          decay_threshold=0.1,                       # R(t) 低于此值归档
+          predictive_enabled=False,                  # 是否启用预测引擎
+          adversarial_scan_interval_seconds=86400,   # 对抗扫描间隔 (24h)
+          neurosym_auto_mine=False,                  # 是否启动时自动挖规则
+      )
+      engine = ChronoMemoryEngine(cfg)
+
+  5.3  L1 情景记忆 (episodic)
+      m = engine.remember(
+          "FAISS 是 Meta 开源的近似最近邻搜索库。",   # 必填
+          session_id="user-42",                       # 用户/会话
+          importance=0.9,                             # 0-1
+          entities=["FAISS", "Meta"],                 # 可选,手填实体
+          tags=["技术", "向量库"],
+          project_id="project-rag",                   # 用于预测
+          window_title="vscode - main.py",
+          file_path="/code/rag/retriever.py",
+      )
+      print(m.memory_id, m.layer, m.created_at)
+
+  5.4  L0 工作记忆 (working)
+      engine.add_working("当前任务: 调通 FAISS 索引")
+      items = engine.list_working()       # 读出 L0
+      engine.clear_working()
+
+  5.5  4 路并行检索
+      res = engine.recall("推荐一些向量库", k=5, add_to_working=True)
+      # res.hits : list[RetrievalHit]
+      for h in res.hits:
+          print(h.layer, h.channel, h.rrf_score, h.decay_weight, h.content)
+      print(res.affective_state)          # 6 维情感
+
+  5.6  L2 语义记忆 (semantic)
+      engine.l2.add(
+          concept="FAISS",
+          content="Meta 开源的近似最近邻库,支持亿级向量",
+          parent_version_id=None,        # 传 None = 创建新版本链
+      )
+      versions = engine.l2.versions("FAISS")  # 该概念所有版本
+      for v in versions:
+          print(v.version, v.content, v.parent_version_id)
+
+  5.7  衰减 / 巩固 / 快照
+      engine.run_decay()                  # 一次衰减扫描
+      engine.run_replay()                 # 一次 L1->L2 巩固
+      sid = engine.monthly_snapshot(summary="2026-07 月度")   # L2->L3
+
+  5.8  6 大高级能力
+
+      (a) 对抗性验证
+          conflicts = engine.scan_for_conflicts(force=True)
+          for c in conflicts:
+              print(c.conflict_type, c.confidence, c.reason)
+          engine.resolve_conflict(c.conflict_id, choice="confirm_a")  # or "b" / "both_wrong"
+
+      (b) 预测性预加载
+          engine.preload_for_context(project_id="project-rag")
+          stats = engine.predictive_stats()
+          # stats["rhythms"], stats["prediction"]["hit_rate"]
+
+      (c) 记忆包
+          engine.export_pack("rag.memorypack",
+                             pack_name="rag", description="RAG 知识")
+          fresh = ChronoMemoryEngine(ChronoMemoryConfig(data_dir="./mem2"))
+          imp = fresh.import_pack("rag.memorypack")
+          print(imp.get("imported", 0), "条记忆被导入")
+
+      (d) 多模态
+          with open("diagram.png", "rb") as f:
+              png = f.read()
+          engine.remember_multimodal(content=png, modality="image",
+                                     concept="架构图")
+          engine.remember_multimodal(content=code_str, modality="code",
+                                     concept="reranker")
+
+      (e) 情感
+          engine.update_affective("我今天又失败了,真挫败。")
+          state = engine.affective_state
+          print(state.valence, state.arousal, state.dominance, ...)
+
+      (f) 神经符号
+          engine.mine_rules()             # 从 L2 挖 IF-THEN
+          needs = engine.infer_needs("向量检索库 RAG", project_id="rag")
+          print(needs)                    # ["performance-tuning", ...]
+
+  5.9  系统 prompt 拼装
+      prompt = engine.compose_system_prompt(query="如何选向量库?", k=4)
+      print(prompt)
+      # 输出形如:
+      # <memory_context>
+      #   - [L2] 向量库推荐 ...
+      #   - [L1] FAISS 经验 ...
+      # </memory_context>
+
+  5.10 关闭
+      engine.close()     # 显式关闭 (析构也会自动调)
+
+================================================================================
+6. HTTP API (FastAPI)
+================================================================================
+
+  6.1  启动
+      uvicorn chronomemory.api.fastapi_app:app --reload --port 8000
+      # 文档:  http://localhost:8000/docs
+
+  6.2  主要端点
+      POST /remember                   # 写 L1
+      POST /recall                     # 4 路检索
+      POST /working                    # 写 L0
+      GET  /working                    # 读 L0
+      DELETE /working                  # 清 L0
+      POST /replay                     # 跑 L1->L2
+      POST /decay                      # 跑衰减
+      POST /snapshot                   # 跑 L2->L3
+      POST /semantic                   # 手动写 L2
+      GET  /system_prompt?query=...    # 拼 system prompt
+
+      POST /multimodal/remember        # 写多模态
+      POST /predictive/observe         # 喂上下文
+      GET  /predictive/stats
+      POST /adversarial/scan
+      GET  /adversarial/conflicts
+      POST /adversarial/resolve/{id}
+      POST /pack/export
+      POST /pack/import
+      GET  /pack/list
+      POST /affective/update
+      GET  /affective/state
+      POST /rules/mine
+      GET  /rules
+      POST /infer
+
+  6.3  curl 示例
+      curl -X POST http://localhost:8000/remember \
+           -H "Content-Type: application/json" \
+           -d '{"content":"FAISS 是近似最近邻库","session_id":"u1","importance":0.9}'
+
+      curl -X POST http://localhost:8000/recall \
+           -H "Content-Type: application/json" \
+           -d '{"query":"向量库","k":3}'
+
+================================================================================
+7. MCP 集成 (Claude Code / Cursor)
+================================================================================
+
+  7.1  安装 MCP 依赖
+      pip install "chronomemory[mcp]"
+
+  7.2  启动 MCP server (Claude Code / Cursor 会自己拉起)
+      python -m chronomemory.api.mcp_server
+
+  7.3  Claude Code 配置 (~/.config/claude-code/mcp.json)
+      {
+        "mcpServers": {
+          "chronomemory": {
+            "command": "python",
+            "args": ["-m", "chronomemory.api.mcp_server"],
+            "env": {
+              "CHRONOMEMORY_DATA_DIR": "/path/to/mem",
+              "OPENAI_API_KEY": "sk-..."  # 可选
+            }
+          }
+        }
+      }
+
+  7.4  Cursor 配置 (~/.cursor/mcp.json)
+      同上,字段名相同。
+
+  7.5  可用 MCP 工具 (Claude 会自动看到)
+      remember, recall, run_replay, run_decay, take_snapshot,
+      add_working, list_working, clear_working, add_semantic,
+      system_prompt, remember_multimodal, adversarial_scan,
+      resolve_conflict, preload_for_context, export_pack,
+      import_pack, update_affective, mine_rules, infer_needs
+
+================================================================================
+8. CLI 速查
+================================================================================
+
+  ChronoMemory 没有内置的独立 CLI (设计如此 — 嵌入式是它的强项)。
+  想要 CLI 体验? 直接用 demo.py + REPL:
+
+      # REPL 试玩
+      python
+      >>> from chronomemory import ChronoMemoryEngine, ChronoMemoryConfig
+      >>> e = ChronoMemoryEngine(ChronoMemoryConfig(data_dir="./mem"))
+      >>> e.remember("hello", session_id="u1")
+      >>> e.recall("hello", k=3)
+      >>> e.close()
+
+  或者用 IPython / Jupyter notebook:
+      pip install ipython
+      ipython
+      In [1]: %run examples/basic_usage.py
+
+================================================================================
+9. 配置文件 & 环境变量
+================================================================================
+
+  9.1  数据目录
+      默认 : ~/.chronomemory_data
+      改法 : ChronoMemoryConfig(data_dir="/your/path")
+      包含 : chronomemory.db   (SQLite)
+             faiss.index       (FAISS)
+             graph.gpickle     (NetworkX)
+             working/          (L0 临时文件)
+             snapshots/        (L3)
+
+  9.2  环境变量
+      CHRONOMEMORY_DATA_DIR   # 同 data_dir
+      OPENAI_API_KEY          # 真实 LLM 模式;不设则用启发式
+      CHRONOMEMORY_LOG_LEVEL  # DEBUG / INFO / WARNING
+
+  9.3  嵌入模型选择
+      不传:    自动用 hash embedder (零网络,跑测试用)
+      384 维:  paraphrase-multilingual-MiniLM-L12-v2
+      768 维:  paraphrase-mpnet-base-v2
+      中文优化: shibing624/text2vec-base-chinese
+      # 第一次用真实模型会从 HF 下载 (~100MB),后续命中缓存
+
+  9.4  LLM 客户端
+      默认:    离线启发式 (零成本,够 demo / 单元测试)
+      OpenAI:  设 OPENAI_API_KEY 即可切换
+      自定义:  写一个继承 LLMClient 的子类,然后:
+               engine = ChronoMemoryEngine(cfg, llm_client=MyLLM())
+
+================================================================================
+10. 常见问题 (FAQ)
+================================================================================
+
+  Q1 : 启动报 "no module named faiss" 怎么办?
+  A1 : pip install faiss-cpu      (Apple Silicon: conda install -c conda-forge faiss-cpu)
+
+  Q2 : 启动报 "no module named sentence_transformers" 怎么办?
+  A2 : pip install "chronomemory[embeddings]"  或
+       设 embedding_dim=128 (会自动短路到 HashEmbedder,无需真实模型)
+
+  Q3 : 怎么彻底清空数据重来?
+  A3 : 删 data_dir 即可。  rm -rf ./mem
+
+  Q4 : 离线能用吗?
+  A4 : 能。所有核心功能 (recall/decay/replay/affective/neurosym)
+       都用离线启发式 LLM 和 Hash embedder,不联网也能跑。
+       唯一联网的是真实 sentence-transformers 模型的首次下载。
+
+  Q5 : 多用户怎么隔离?
+  A5 : 不同 user 用不同 data_dir;或自行在 session_id 维度做逻辑隔离。
+       (多租户隔离在 roadmap,见 README "🗺️ Roadmap")
+
+  Q6 : recall 慢怎么办?
+  A6 : (1) 加 FAISS 索引:  cfg.faiss_use_ivf = True
+       (2) 缩小 k:  recall(query, k=5) 优于 k=20
+       (3) 定期 run_decay()  让 L1 不爆炸
+       (4) 如果开了 sentence-transformers,改用 GPU
+
+  Q7 : 中文不识别?
+  A7 : (1) 确认 jieba 已装 (默认在依赖里)
+       (2) 实体抽取失败时,手填 entities=[...]
+       (3) 想用更准的 NER:  pip install "chronomemory[ner]"
+                            python -m spacy download zh_core_web_sm
+
+  Q8 : 怎么把记忆共享给同事?
+  A8 : 用 .memorypack:
+           engine.export_pack("team_knowledge.memorypack", pack_name="team")
+       同事:
+           engine.import_pack("team_knowledge.memorypack")
+
+  Q9 : 测试报告说 RSS 200MB 不够?
+  A9 : 测试用 embedding_dim=128 + HashEmbedder,实测 ~100MB。
+       开真实 sentence-transformers 后会涨到 ~300MB,这是正常的。
+       生产请用 dim>=256 才有真实语义质量。
+
+  Q10: 怎么打日志?
+  A10: import logging; logging.basicConfig(level=logging.DEBUG)
+       ChronoMemory 内部 logger 名: "chronomemory.*"
+
+================================================================================
+11. 生产部署注意事项
+================================================================================
+
+  11.1  必做
+       • 备份 : SQLite 启用 WAL 后,定期 snapshot data_dir (rsync / tar)
+       • 监控 : 接 Prometheus / OpenTelemetry,关注 4 个指标:
+                - engine.sqlite.stats()  → L1/L2 计数
+                - engine.faiss.size      → 向量数
+                - engine.predictive_stats()["prediction"]["hit_rate"]
+                - engine.affective_state  → 用户情感趋势
+       • 加密 : data_dir 放在加密磁盘 (LUKS / FileVault / BitLocker)
+       • 隔离 : 多用户时按 user 拆 data_dir;或自行在 SQL 加 user_id 列
+
+  11.2  推荐
+       • 反向代理 : nginx / traefik 在前
+       • 进程管理 : systemd / supervisord
+       • 资源限制 : RSS 上限设 1GB (sentence-transformers 占大头)
+       • LLM 切换 : production 用真实 LLM,设 OPENAI_API_KEY
+
+  11.3  反模式
+       • 不要把 data_dir 放在 NFS (会破坏 SQLite WAL)
+       • 不要让多个进程写同一个 data_dir (SQLite 写锁是文件级)
+       • 不要用 embedding_dim=128 做生产 (语义质量差,只用于测试)
+
+  11.4  横向扩展
+       • 单机 : SQLite + FAISS (本仓库,支持到 ~100k 记忆)
+       • 中型 : SQLite 改 Postgres + 仍然 FAISS (本地)
+       • 大型 : Postgres + Milvus/Pinecone (需要二次开发,见 roadmap)
+
+================================================================================
+附录 A — 30 秒诊断清单
+================================================================================
+
+  问题                          →  命令
+  -----------------------------------------------------------------
+  装不上                       →  python -c "import sys; print(sys.version)"
+  找不到模块                   →  pip list | grep -i chronomemory
+  Embedding 报错                →  pip install faiss-cpu sentence-transformers
+  jieba 报错                   →  pip install jieba
+  recall 找不到东西              →  engine.run_replay() 再试;或换 query
+  recall 慢                    →  缩小 k;开 GPU
+  L1 越攒越多                  →  engine.run_decay()
+  L2 没概念                    →  engine.run_replay()
+  测试失败                     →  pytest tests/test_metrics.py -v
+  数据丢                       →  检查 data_dir 是否被删;SQLite 是否开了 WAL
+  LLM 没响应                   →  设 OPENAI_API_KEY 或接受启发式
+
+================================================================================
+附录 B — 推荐阅读顺序
+================================================================================
+
+  第 1 天  :  跑 python demo.py + 读 PROJECT.txt
+  第 2 天  :  读 examples/basic_usage.py + examples/advanced_usage.py
+  第 3 天  :  跑 pytest -v 看 89 个测试用例了解 API
+  第 4 天  :  在你自己的项目里 import 5 行代码
+  第 5 天  :  读源码 chronomemory/engine.py (核心 200 行)
+  第 6 天  :  读 README.md 17/17 指标章节,看怎么调优
+  第 7 天  :  接 MCP, 在 Claude Code 里当 tool 用
+
+================================================================================
+联系 & 反馈
+================================================================================
+
+  • GitHub Issues  :  (issue tracker)
+  • 文档            :  README.md + PROJECT.txt + 本文件
+  • 协议            :  MIT
+  • 维护            :  ChronoMemory Team
+
+================================================================================
+EOF
+================================================================================

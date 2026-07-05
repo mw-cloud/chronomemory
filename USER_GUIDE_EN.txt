@@ -1,0 +1,605 @@
+================================================================================
+ChronoMemory — User Guide (English)
+================================================================================
+  Version   : 1.0.0
+  Author    : ChronoMemory Team
+  License   : MIT
+  Goal      : Running in 30 seconds, mastering every feature in 30 minutes
+
+  Chinese version: USER_GUIDE.txt
+
+--------------------------------------------------------------------------------
+Table of contents
+--------------------------------------------------------------------------------
+  0. Three ways to "use" ChronoMemory at a glance
+  1. Installation
+  2. 5-line minimum example
+  3. See it in action — demo and examples
+  4. Running the tests (functional verification)
+  5. Python API reference
+  6. HTTP API (FastAPI)
+  7. MCP integration (Claude Code / Cursor)
+  8. CLI quick reference
+  9. Configuration & environment variables
+  10. Bilingual / i18n
+  11. FAQ
+  12. Production deployment notes
+
+================================================================================
+0. Three ways to "use" ChronoMemory at a glance
+================================================================================
+
+  Way A — Interactive demo, see the effect in 30 s  (recommended for new users)
+      python demo.py            # English
+      python demo.py --zh       # Chinese
+      # 10 steps, each step prints clear output, no config needed
+
+  Way B — Use it as a Python library  (1 minute)
+      from chronomemory import ChronoMemoryEngine, ChronoMemoryConfig
+      engine = ChronoMemoryEngine(ChronoMemoryConfig(data_dir="./mem", language="en"))
+      engine.remember("Hello world", session_id="u1")
+      print(engine.recall("hello", k=3))
+
+  Way C — Use it as an HTTP service  (10 seconds)
+      uvicorn chronomemory.api.fastapi_app:app --reload
+      # then POST /remember /recall /...  see section 6
+
+  Way D — Use it as an MCP server for Claude Code / Cursor  (1 minute)
+      pip install "chronomemory[mcp]"
+      python -m chronomemory.api.mcp_server
+      # then add `chronomemory` to your MCP config
+
+================================================================================
+1. Installation
+================================================================================
+
+  1.1  System requirements
+       • OS         : Windows 10+ / macOS 12+ / mainstream Linux
+       • Python     : 3.10+ (3.12 recommended, 3.10 verified)
+       • RAM        : 256 MB minimum, 512 MB+ recommended
+       • Disk       : 100 MB minimum (excluding models)
+       • Network    : not required (unless enabling real LLM / sentence-transformers)
+
+  1.2  Clone from git  (dev mode, recommended)
+       git clone https://github.com/chronomemory/chronomemory.git
+       cd chronomemory
+       pip install -e .                    # minimal install
+       # or
+       pip install -e ".[dev]"             # include pytest & dev tools
+
+  1.3  Install from PyPI  (user mode)
+       pip install chronomemory            # zero-dep core
+       pip install "chronomemory[embeddings]"   # sentence-transformers
+       pip install "chronomemory[ner]"          # spaCy NER
+       pip install "chronomemory[mcp]"          # MCP server
+       pip install "chronomemory[all]"          # everything
+
+  1.4  Pre-download embedding models  (optional, only for embeddings users)
+       # Not required manually — sentence-transformers will auto-download
+       # the first time it's used. To warm it up:
+       #   python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')"
+
+  1.5  Verify installation
+       python -c "from chronomemory import ChronoMemoryEngine; print('OK')"
+
+  1.6  Uninstall
+       pip uninstall chronomemory
+       rm -rf ~/.chronomemory_data          # remove data (if any)
+
+================================================================================
+2. 5-line minimum example
+================================================================================
+
+  This example compresses everything into 5 lines: write a memory, then read it back.
+
+    from chronomemory import ChronoMemoryEngine, ChronoMemoryConfig
+
+    engine = ChronoMemoryEngine(ChronoMemoryConfig(data_dir="./demo_mem", embedding_dim=128, language="en"))
+    m = engine.remember("FAISS is Meta's approximate nearest-neighbour library.", session_id="u1", importance=0.9)
+    res = engine.recall("recommend some vector retrieval libraries", k=3)
+    for h in res.hits:
+        print(f"[{h.layer}] {h.content}")
+
+  Expected output (hash/ID will vary):
+    [L1] FAISS is Meta's approximate nearest-neighbour library.
+    [L2] ...  (if an L2 concept has been auto-consolidated)
+
+  Close it:
+    engine.close()
+
+  -------
+
+  What the same 5 lines can do:
+    • remember  : write a sentence to L1 (auto-sync to L0)
+    • recall    : 4-way parallel retrieval (FAISS + BM25 + entity + graph), RRF fusion
+    • run_decay : run one Ebbinghaus decay pass, clear memories with R(t) below threshold
+    • run_replay: cluster L1, then consolidate into L2 semantic concepts
+    • monthly_snapshot: compress L2 into an L3 lifetime snapshot
+
+================================================================================
+3. See it in action — demo and examples
+================================================================================
+
+  3.1  Run the interactive demo  (10 visualised steps)  ⭐ recommended
+       python demo.py            # English
+       python demo.py --zh       # Chinese
+       # 10 steps:
+       #  [1] basic remember / recall
+       #  [2] Ebbinghaus decay visualisation
+       #  [3] affective-aware recall (6-dim state)
+       #  [4] adversarial memory verification
+       #  [5] memory consolidation (L1 → L2)
+       #  [6] predictive preloading
+       #  [7] concept version chain
+       #  [8] .memorypack transfer
+       #  [9] multimodal (code / image / audio / text)
+       #  [10] neuro-symbolic IF-THEN rules
+
+       # Skip all pause() prompts (automation scenarios):
+       DEMO_AUTO=1 python demo.py            # English
+       DEMO_AUTO=1 python demo.py --zh       # Chinese
+       # Windows PowerShell:
+       #   $env:DEMO_AUTO=1 ; python demo.py
+
+  3.2  Run the two examples
+       python examples/basic_usage.py             # English
+       python examples/basic_usage.py --zh        # Chinese
+       python examples/advanced_usage.py          # English
+       python examples/advanced_usage.py --zh     # Chinese
+
+  3.3  Visualisation
+       # demo.py itself prints every result to the screen — that already IS
+       # the visualisation. For fancier matplotlib / NetworkX plots, roll
+       # your own — see "How to use matplotlib" in the FAQ.
+
+================================================================================
+4. Running the tests  (functional verification)
+================================================================================
+
+  4.1  Run the entire suite
+       pytest -v
+       # expected: 106 passed (89 functional + 17 metrics)
+
+  4.2  Run only the quantitative targets  (17)
+       pytest tests/test_metrics.py -v
+       # 17: single-call latency / 10k corpus P99 / Recall@10 / ... see table
+
+  4.3  Run the brutal stress test  (16 extreme-scenario categories)
+       python tests/stress_brutal.py
+       # exit code 0 = all passed
+
+  4.4  Run by module
+       pytest tests/test_storage.py -v
+       pytest tests/test_retrieval.py -v
+       pytest tests/test_decay.py -v
+       pytest tests/test_advanced.py -v
+       pytest tests/test_api.py -v
+       pytest tests/test_acceptance.py -v
+
+  4.5  Run the benchmark
+       pytest tests/test_benchmark.py -s
+       # -s is so that prints appear in real time, showing the ms numbers
+
+  4.6  Test data
+       • Tests use temp directories by default, cleaned up automatically
+       • Does not pollute your ./data_dir
+
+================================================================================
+5. Python API reference
+================================================================================
+
+  5.1  Entry point
+       from chronomemory import ChronoMemoryEngine, ChronoMemoryConfig
+
+  5.2  Configuration
+       cfg = ChronoMemoryConfig(
+           data_dir="./mem",                          # data dir  (default ~/.chronomemory_data)
+           embedding_dim=384,                         # vector dim (128/256/384/768)
+           embedding_model="paraphrase-multilingual-MiniLM-L12-v2",  # HF model name
+           embedding_device="cpu",                    # "cpu" / "cuda"
+           replay_min_episodes=10,                    # min episodes to trigger L1->L2 consolidation
+           l2_min_cluster_size=3,                     # min cluster size
+           decay_threshold=0.1,                       # R(t) below this is archived
+           predictive_enabled=False,                  # enable predictive engine
+           adversarial_scan_interval_seconds=86400,   # adversarial scan interval (24h)
+           neurosym_auto_mine=False,                  # auto-mine rules at start
+           language="en",                             # "en" (default) or "zh"
+       )
+       engine = ChronoMemoryEngine(cfg)
+
+  5.3  L1 episodic memory
+       m = engine.remember(
+           "FAISS is Meta's open-source approximate-NN library.",  # required
+           session_id="user-42",                      # user / session
+           importance=0.9,                            # 0-1
+           entities=["FAISS", "Meta"],                # optional, manual entities
+           tags=["tech", "vector store"],
+           project_id="project-rag",                  # for prediction
+           window_title="vscode - main.py",
+           file_path="/code/rag/retriever.py",
+       )
+       print(m.memory_id, m.layer, m.created_at)
+
+  5.4  L0 working memory
+       engine.add_working("current task: tune the FAISS index")
+       items = engine.list_working()       # read L0
+       engine.clear_working()
+
+  5.5  4-way parallel retrieval
+       res = engine.recall("recommend some vector stores", k=5, add_to_working=True)
+       # res.hits : list[RetrievalHit]
+       for h in res.hits:
+           print(h.layer, h.channel, h.rrf_score, h.decay_weight, h.content)
+       print(res.affective_state)          # 6-dim affective
+
+  5.6  L2 semantic memory
+       engine.l2.add(
+           concept="FAISS",
+           content="Meta's open-source approximate-NN library, supports billions of vectors",
+           parent_version_id=None,         # None = create a new version chain
+       )
+       versions = engine.l2.versions("FAISS")  # every version of this concept
+       for v in versions:
+           print(v.version, v.content, v.parent_version_id)
+
+  5.7  Decay / consolidation / snapshot
+       engine.run_decay()                  # one decay sweep
+       engine.run_replay()                 # one L1->L2 consolidation
+       sid = engine.monthly_snapshot(summary="2026-07 month")   # L2->L3
+
+  5.8  Six advanced capabilities
+
+      (a) Adversarial verification
+          conflicts = engine.scan_for_conflicts(force=True)
+          for c in conflicts:
+              print(c.conflict_type, c.confidence, c.reason)
+          engine.resolve_conflict(c.conflict_id, choice="confirm_a")  # or "b" / "both_wrong"
+
+      (b) Predictive preloading
+          engine.preload_for_context(project_id="project-rag")
+          stats = engine.predictive_stats()
+          # stats["rhythms"], stats["prediction"]["hit_rate"]
+
+      (c) Memory pack
+          engine.export_pack("rag.memorypack",
+                             pack_name="rag", description="RAG knowledge")
+          fresh = ChronoMemoryEngine(ChronoMemoryConfig(data_dir="./mem2", language="en"))
+          imp = fresh.import_pack("rag.memorypack")
+          print(imp.get("imported", 0), "memories imported")
+
+      (d) Multimodal
+          with open("diagram.png", "rb") as f:
+              png = f.read()
+          engine.remember_multimodal(content=png, modality="image",
+                                     concept="architecture diagram")
+          engine.remember_multimodal(content=code_str, modality="code",
+                                     concept="reranker")
+
+      (e) Affective
+          engine.update_affective("I failed again, frustrated and lost.")
+          state = engine.affective_state
+          print(state["valence"], state["arousal"], state["dominance"], ...)
+
+      (f) Neuro-symbolic
+          engine.mine_rules()             # mine IF-THEN from L2
+          needs = engine.infer_needs("vector retrieval for RAG", project_id="rag")
+          print(needs)                    # ["performance-tuning", ...]
+
+  5.9  System-prompt composition
+       prompt = engine.compose_system_prompt(query="how to pick a vector DB?", k=4)
+       print(prompt)
+       # output looks like:
+       # <memory_context>
+       #   - [L2] vector DB recommendation ...
+       #   - [L1] FAISS experience ...
+       # </memory_context>
+
+  5.10  Close
+       engine.close()     # explicit close (destructor will do it too)
+
+================================================================================
+6. HTTP API (FastAPI)
+================================================================================
+
+  6.1  Start
+       uvicorn chronomemory.api.fastapi_app:app --reload --port 8000
+       # docs:  http://localhost:8000/docs
+
+  6.2  Main endpoints
+       POST /remember                   # write L1
+       POST /recall                     # 4-way retrieval
+       POST /working                    # write L0
+       GET  /working                    # read L0
+       DELETE /working                  # clear L0
+       POST /replay                     # run L1->L2
+       POST /decay                      # run decay
+       POST /snapshot                   # run L2->L3
+       POST /semantic                   # manual write L2
+       GET  /system_prompt?query=...    # compose system prompt
+
+       POST /multimodal/remember        # write multimodal
+       POST /predictive/observe         # feed context
+       GET  /predictive/stats
+       POST /adversarial/scan
+       GET  /adversarial/conflicts
+       POST /adversarial/resolve/{id}
+       POST /pack/export
+       POST /pack/import
+       GET  /pack/list
+       POST /affective/update
+       GET  /affective/state
+       POST /rules/mine
+       GET  /rules
+       POST /infer
+
+  6.3  curl example
+       curl -X POST http://localhost:8000/remember \
+            -H "Content-Type: application/json" \
+            -d '{"content":"FAISS is an approximate-NN library","session_id":"u1","importance":0.9}'
+
+       curl -X POST http://localhost:8000/recall \
+            -H "Content-Type: application/json" \
+            -d '{"query":"vector DB","k":3}'
+
+================================================================================
+7. MCP integration (Claude Code / Cursor)
+================================================================================
+
+  7.1  Install MCP deps
+       pip install "chronomemory[mcp]"
+
+  7.2  Start MCP server  (Claude Code / Cursor will spawn it itself)
+       python -m chronomemory.api.mcp_server
+
+  7.3  Claude Code config  (~/.config/claude-code/mcp.json)
+       {
+         "mcpServers": {
+           "chronomemory": {
+             "command": "python",
+             "args": ["-m", "chronomemory.api.mcp_server"],
+             "env": {
+               "CHRONOMEMORY_DATA_DIR": "/path/to/mem",
+               "OPENAI_API_KEY": "sk-..."  # optional
+             }
+           }
+         }
+       }
+
+  7.4  Cursor config  (~/.cursor/mcp.json)
+       Same fields as above.
+
+  7.5  Available MCP tools  (Claude will see them automatically)
+       remember, recall, run_replay, run_decay, take_snapshot,
+       add_working, list_working, clear_working, add_semantic,
+       system_prompt, remember_multimodal, adversarial_scan,
+       resolve_conflict, preload_for_context, export_pack,
+       import_pack, update_affective, mine_rules, infer_needs
+
+================================================================================
+8. CLI quick reference
+================================================================================
+
+  ChronoMemory has no built-in standalone CLI  (by design — embedded is its
+  strength). For a CLI-like experience, use demo.py + REPL:
+
+       # REPL play
+       python
+       >>> from chronomemory import ChronoMemoryEngine, ChronoMemoryConfig
+       >>> e = ChronoMemoryEngine(ChronoMemoryConfig(data_dir="./mem", language="en"))
+       >>> e.remember("hello", session_id="u1")
+       >>> e.recall("hello", k=3)
+       >>> e.close()
+
+  Or use IPython / Jupyter:
+       pip install ipython
+       ipython
+       In [1]: %run examples/basic_usage.py
+
+================================================================================
+9. Configuration & environment variables
+================================================================================
+
+  9.1  Data directory
+       default : ~/.chronomemory_data
+       change  : ChronoMemoryConfig(data_dir="/your/path")
+       contains: chronomemory.db   (SQLite)
+                 faiss.index       (FAISS)
+                 graph.gpickle     (NetworkX)
+                 working/          (L0 scratch)
+                 snapshots/        (L3)
+
+  9.2  Environment variables
+       CHRONOMEMORY_DATA_DIR    # same as data_dir
+       OPENAI_API_KEY           # real LLM mode; heuristic if unset
+       CHRONOMEMORY_LANG        # "en" (default) | "zh"
+       CHRONOMEMORY_LOG_LEVEL   # DEBUG / INFO / WARNING
+
+  9.3  Embedding model choice
+       unset       : auto use HashEmbedder  (zero network, for tests)
+       384-dim     : paraphrase-multilingual-MiniLM-L12-v2
+       768-dim     : paraphrase-mpnet-base-v2
+       Chinese-opt : shibing624/text2vec-base-chinese
+       # First use of a real model downloads from HF (~100MB), then cache hits.
+
+  9.4  LLM client
+       default : offline heuristic  (zero cost, sufficient for demo / unit tests)
+       OpenAI  : set OPENAI_API_KEY, automatic switch
+       custom  : subclass LLMClient, then
+                 engine = ChronoMemoryEngine(cfg, llm_client=MyLLM())
+
+================================================================================
+10. Bilingual / i18n
+================================================================================
+
+  ChronoMemory ships first-class bilingual support. Two languages are
+  supported out of the box: ``en`` (default) and ``zh``.
+
+  10.1  Switch at engine construction
+        cfg = ChronoMemoryConfig(language="zh")
+        engine = ChronoMemoryEngine(cfg)
+        # Every t() / print() in the engine now speaks Chinese.
+
+  10.2  Switch at runtime
+        from chronomemory.i18n import set_language, t
+        set_language("zh")
+        print(t("engine.created", data_dir="./mem"))
+
+  10.3  Switch via environment variable
+        CHRONOMEMORY_LANG=zh python demo.py
+
+  10.4  Switch via demo / example CLI flags
+        python demo.py --zh
+        python examples/basic_usage.py --zh
+        python examples/advanced_usage.py --zh
+
+  10.5  What gets translated
+        • All user-facing print / log / error messages
+        • LLM prompts (system + user) for the offline heuristic
+        • Adversarial conflict detector (reason text, judge prompt)
+        • Affective state lexicon (already mixed-language by design)
+        • All demo / example step labels
+
+  10.6  What stays in English by design
+        • Class / method / field names (Python identifier convention)
+        • Data persisted to SQLite / FAISS / graph
+        • Log lines intended for debugging (still human-readable)
+
+  10.7  Add a new language
+        Edit ``chronomemory/i18n.py``, add a new entry to ``_MESSAGES``
+        (e.g. ``"ja"``), and call ``set_language("ja")``.
+
+================================================================================
+11. FAQ
+================================================================================
+
+  Q1 : startup says "no module named faiss"
+  A1 : pip install faiss-cpu      (Apple Silicon: conda install -c conda-forge faiss-cpu)
+
+  Q2 : startup says "no module named sentence_transformers"
+  A2 : pip install "chronomemory[embeddings]"  or
+       set embedding_dim=128 (auto short-circuits to HashEmbedder, no real model needed)
+
+  Q3 : how do I wipe data and start over?
+  A3 : delete the data_dir.  rm -rf ./mem
+
+  Q4 : can I use it offline?
+  A4 : yes. All core features (recall / decay / replay / affective / neuro-symbolic)
+       use the offline heuristic LLM and the Hash embedder — no network.
+       The only network call is the first download of a real sentence-transformers model.
+
+  Q5 : how do I isolate multiple users?
+  A5 : give each user their own data_dir; or do logical isolation by
+       session_id.  Multi-tenant isolation is on the roadmap
+       (see README "🗺️ Roadmap").
+
+  Q6 : recall is slow — what can I do?
+  A6 : (1) enable IVF:  cfg.faiss_use_ivf = True
+       (2) reduce k:  recall(query, k=5) beats k=20
+       (3) run engine.run_decay() periodically to keep L1 from exploding
+       (4) if sentence-transformers is enabled, switch to GPU
+
+  Q7 : Chinese content is not recognised
+  A7 : (1) confirm jieba is installed (default dependency)
+       (2) if NER fails, fill entities=[...] manually
+       (3) for a stronger NER:  pip install "chronomemory[ner]"
+                                python -m spacy download zh_core_web_sm
+
+  Q8 : how do I share memories with a colleague?
+  A8 : use .memorypack:
+            engine.export_pack("team_knowledge.memorypack", pack_name="team")
+       colleague:
+            engine.import_pack("team_knowledge.memorypack")
+
+  Q9 : tests say RSS must be under 200 MB — what about production?
+  A9 : tests use embedding_dim=128 + HashEmbedder, measured at ~100 MB.
+       Enabling real sentence-transformers raises RSS to ~300 MB, which
+       is normal.  Production should use dim>=256 for real semantic quality.
+
+  Q10: how do I turn on logging?
+  A10: import logging; logging.basicConfig(level=logging.DEBUG)
+        ChronoMemory internal logger name: "chronomemory.*"
+
+  Q11: how do I switch the language globally without editing code?
+  A11: set the environment variable before launch:
+         export CHRONOMEMORY_LANG=zh
+         python demo.py
+
+================================================================================
+12. Production deployment notes
+================================================================================
+
+  12.1  Must-do
+        • Backup: SQLite has WAL on. Periodically snapshot the data_dir
+          (rsync / tar / zfs snapshot).
+        • Monitor: hook Prometheus / OpenTelemetry. Watch four numbers:
+            - engine.sqlite.stats()        → L1/L2 counts
+            - engine.faiss.size            → vector count
+            - engine.predictive_stats()["prediction"]["hit_rate"]
+            - engine.affective_state       → user emotion trend
+        • Encrypt: put the data_dir on an encrypted volume
+          (LUKS / FileVault / BitLocker).
+        • Isolate: per-user data_dir for multi-user; or add a user_id
+          column in SQL yourself.
+
+  12.2  Recommended
+        • Reverse proxy: nginx / traefik in front.
+        • Process manager: systemd / supervisord.
+        • Resource limits: cap RSS at 1 GB
+          (sentence-transformers is the main consumer).
+        • LLM: in production, set OPENAI_API_KEY for the real LLM.
+
+  12.3  Anti-patterns
+        • Do NOT put data_dir on NFS  (breaks SQLite WAL).
+        • Do NOT let multiple processes write to the same data_dir
+          (SQLite write lock is file-level).
+        • Do NOT use embedding_dim=128 in production
+          (semantic quality is poor; tests only).
+
+  12.4  Horizontal scaling
+        • Single-node : SQLite + FAISS (this repo; supports up to ~100k memories)
+        • Mid-size    : SQLite → Postgres; still FAISS (local)
+        • Large       : Postgres + Milvus / Pinecone
+                        (requires additional development; see roadmap)
+
+================================================================================
+Appendix A — 30-second diagnosis checklist
+================================================================================
+
+  Symptom                           →  Command
+  -----------------------------------------------------------------
+  install fails                    →  python -c "import sys; print(sys.version)"
+  module not found                 →  pip list | grep -i chronomemory
+  embedding error                  →  pip install faiss-cpu sentence-transformers
+  jieba error                      →  pip install jieba
+  recall returns nothing           →  engine.run_replay(); or change query
+  recall is slow                   →  reduce k; enable GPU
+  L1 keeps growing                 →  engine.run_decay()
+  L2 has no concepts               →  engine.run_replay()
+  test failure                     →  pytest tests/test_metrics.py -v
+  data loss                        →  check data_dir not deleted; SQLite WAL on
+  LLM not responding               →  set OPENAI_API_KEY, or accept heuristic
+
+================================================================================
+Appendix B — Recommended reading order
+================================================================================
+
+  Day 1 :  run python demo.py + read PROJECT_EN.txt
+  Day 2 :  read examples/basic_usage.py + examples/advanced_usage.py
+  Day 3 :  run pytest -v; study the 89 functional tests to learn the API
+  Day 4 :  import 5 lines into your own project
+  Day 5 :  read the source chronomemory/engine.py  (the 200-line core)
+  Day 6 :  read README_EN.md section "17/17 targets"; learn how to tune
+  Day 7 :  wire it into Claude Code via MCP; treat it as a tool
+
+================================================================================
+Contact & feedback
+================================================================================
+
+  • GitHub Issues  :  (issue tracker)
+  • Docs           :  README_EN.md + PROJECT_EN.txt + this file
+  • License        :  MIT
+  • Maintainer     :  ChronoMemory Team
+
+================================================================================
+EOF
+================================================================================
